@@ -1,5 +1,5 @@
 # Lean-client
-
+```
 LeanClient/
 ├── index.html                 ← точка входа HTML 
 ├── package.json               ← зависимости 
@@ -25,3 +25,4 @@ LeanClient/
         ├── CreateTaskForm.tsx ← форма создания задачи
         ├── TaskColumn.tsx     ← колонка (Waiting / Started / Done)
         └── TaskCard.tsx       ← карточка одной задачи
+```

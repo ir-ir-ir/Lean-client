@@ -1,5 +1,7 @@
-// types/api.ts — типы данных, которые приходят с бэкенда.
-// Пока опишем только то, что нужно для визуала. Потом дополним.
+
+// =====================================
+// ЗАДАЧИ
+// =====================================
 
 export type TaskState = 'FORMED' | 'STARTED' | 'FINISHED'
 
@@ -20,27 +22,75 @@ export interface TasksResponse {
   done: Task[]
 }
 
-// ===== Материалы =====
+// =====================================
+// ПРОИЗВОДСТВЕННЫЕ ПУНКТЫ
+// =====================================
+
+export interface Workshop {
+  name: string
+  inputs: Record<string, string[]>
+  outputs: Record<string, string[]>
+  workPoolCapacity: number
+  positionX: number
+  positionY: number
+}
+
+// =====================================
+// СПЕЦИФИКАЦИИ
+// =====================================
+
+export interface Component {
+  materialType: string
+  consumption: number
+}
 
 export interface Specification {
   name: string
   resultCount: number
   timeToFinish: number
-  components: unknown[] // не пригодится, оставим пустым
+  components: Component[]
 }
+
+export interface SupplySpecification {
+  name: string
+  unitSupplyCount: number
+  timeToFinish: number
+}
+
+// =====================================
+// ГОТОВЫЕ МАТЕРИАЛЫ
+// =====================================
 
 export interface Material {
   materialType: string
   unitsType: string
   count: number
   source: string
+  remainStory: Record<string, number>
+  inFlowStory: Record<string, number>
+  outFlowStory: Record<string, number>
   mainSpecification: string
   specifications: Specification[]
-  // Поля для графиков — не используем, но пусть будут в типе, раз приходят с бэкенда
-  remainStory?: Record<string, number>
-  inFlowStory?: Record<string, number>
-  outFlowStory?: Record<string, number>
-  positionX?: number
-  positionY?: number
-  stats?: unknown
+  positionX: number
+  positionY: number
+  stats: unknown
+}
+
+// =====================================
+// СЫРЬЁ
+// =====================================
+
+export interface RawMaterial {
+  materialType: string
+  unitsType: string
+  count: number
+  source: string
+  remainStory: Record<string, number>
+  inFlowStory: Record<string, number>
+  outFlowStory: Record<string, number>
+  mainSpecification: string
+  specifications: SupplySpecification[]
+  positionX: number
+  positionY: number
+  stats: unknown
 }

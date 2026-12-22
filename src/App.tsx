@@ -1,118 +1,179 @@
-// App.tsx — главный экран приложения.
-// Пока данные тестовые (MOCK_TASKS), без запросов к бэкенду.
 
-import { useState } from 'react'
-import type { TasksResponse, Task } from './types/api'
+import { useEffect, useState } from 'react'
+
+import type { TasksResponse, Task, Workshop } from './types/api'
 import type { NewTaskData } from './components/CreateTaskForm'
 import CreateTaskForm from './components/CreateTaskForm'
 import TaskColumn from './components/TaskColumn'
 import MaterialsView from './components/MaterialsView'
-import './App.css'
 import EditTaskForm, { type EditTaskData } from './components/EditTaskForm'
 
+import { api } from './api/client'
 
-// Список пунктов. Пока захардкожен — потом заменим на запрос к API.
-const WORKSHOPS = ['Пункт 1', 'Пункт 2', 'Пункт 3']
+import './App.css'
 
-// Тестовые задачи для каждого пункта. Ключ — имя пункта.
-const MOCK_TASKS = {
-  'Пункт 1': {
-    waiting: [
-      { guid: 'a1', number: 'A-001', resultProduct: 'Ванильное мороженое', count: 5, state: 'FORMED', timestampFormation: 0, timestampStart: null, timestampDone: null },
-      { guid: 'a2', number: 'A-002', resultProduct: 'Шоколадное мороженое', count: 12, state: 'FORMED', timestampFormation: 0, timestampStart: null, timestampDone: null },
-    ],
-    started: [
-      { guid: 'b1', number: 'B-001', resultProduct: 'Клубничный сорбет', count: 3, state: 'STARTED', timestampFormation: 0, timestampStart: 0, timestampDone: null },
-    ],
-    done: [
-      { guid: 'c1', number: 'C-001', resultProduct: 'Пломбир', count: 8, state: 'FINISHED', timestampFormation: 0, timestampStart: 0, timestampDone: 0 },
-    ],
-  },
-  'Пункт 2': { waiting: [], started: [], done: [] },
-  'Пункт 3': {
-    waiting: [
-      { guid: 'd1', number: 'D-001', resultProduct: 'Фруктовый лёд', count: 20, state: 'FORMED', timestampFormation: 0, timestampStart: null, timestampDone: null },
-    ],
-    started: [],
-    done: [],
-  },
-} as Record<string, TasksResponse>
+const EMPTY_TASKS: TasksResponse = {
+  waiting: [],
+  started: [],
+  done: [],
+}
 
 export default function App() {
-  // selected — какой пункт сейчас выбран. По умолчанию первый из списка.
-  const [selected, setSelected] = useState(WORKSHOPS[0])
+  // Производственные пункты, полученные с сервера
+  const [workshops, setWorkshops] = useState<Workshop[]>([])
 
-  // Какая вкладка открыта: 'workshops' (пункты) или 'materials' (материалы)
+  // Выбранный производственный пункт
+  const [selected, setSelected] = useState('')
+
+  // Активная вкладка
   const [activeTab, setActiveTab] = useState<'workshops' | 'materials'>('workshops')
 
-  // Задача, которую сейчас редактируем (null — форма закрыта)
+  // Задача, которую редактируем
   const [editingTask, setEditingTask] = useState<Task | null>(null)
 
-  // Все задачи по пунктам — состояние, чтобы можно было добавлять/двигать
-  const [tasksByWorkshop, setTasksByWorkshop] = useState(MOCK_TASKS)
+  // Задачи по производственным пунктам
+  const [tasksByWorkshop, setTasksByWorkshop] = useState<
+    Record<string, TasksResponse>
+  >({})
 
-  // Достаём задачи для выбранного пункта
-  const tasks = tasksByWorkshop[selected] ?? { waiting: [], started: [], done: [] }
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
-  // Создание новой задачи (в Waiting)
-  function handleCreate(data: NewTaskData) {
-    const newTask: Task = {
-      guid: crypto.randomUUID(),
-      number: `N-${Math.floor(Math.random() * 900 + 100)}`,
-      resultProduct: data.materialType,
-      count: data.count,
-      state: 'FORMED',
-      timestampFormation: Date.now(),
-      timestampStart: null,
-      timestampDone: null,
+  const tasks = tasksByWorkshop[selected] ?? EMPTY_TASKS
+
+  // =====================================
+  // ЗАГРУЗКА ПРОИЗВОДСТВЕННЫХ ПУНКТОВ
+  // =====================================
+
+  useEffect(() => {
+    async function loadWorkshops() {
+      try {
+        setError('')
+
+        const data = await api.getWorkshops() as Workshop[]
+
+        setWorkshops(data)
+
+        if (data.length > 0) {
+          setSelected(data[0].name)
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Ошибка загрузки производственных пунктов',
+        )
+      }
     }
 
+    loadWorkshops()
+  }, [])
+
+  // =====================================
+  // ЗАГРУЗКА ЗАДАЧ
+  // =====================================
+
+  async function loadTasks(workshopName: string) {
+    if (!workshopName) return
+
+    try {
+      setLoading(true)
+      setError('')
+
+      const data = await api.getTasks(workshopName) as TasksResponse
+
+      setTasksByWorkshop((prev) => ({
+        ...prev,
+        [workshopName]: data,
+      }))
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Ошибка загрузки задач',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Загружаем задачи при выборе другого пункта
+  useEffect(() => {
+    if (selected) {
+      loadTasks(selected)
+    }
+  }, [selected])
+
+  // =====================================
+  // СОЗДАНИЕ ЗАДАЧИ
+  // =====================================
+
+  async function handleCreate(data: NewTaskData) {
+    try {
+      setError('')
+
+      await api.createTask(selected, data)
+
+      await loadTasks(selected)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Ошибка создания задачи',
+      )
+
+      throw err
+    }
+  }
+
+  // =====================================
+  // УДАЛЕНИЕ ЗАДАЧИ (ПОКА ЛОКАЛЬНО)
+  // =====================================
+
+  function handleDelete(task: Task) {
+    if (!confirm(`Удалить задачу ${task.number}?`)) return
+
     setTasksByWorkshop((prev) => {
-      const current = prev[selected] ?? { waiting: [], started: [], done: [] }
+      const current = prev[selected] ?? EMPTY_TASKS
+
       return {
         ...prev,
         [selected]: {
-          ...current,
-          waiting: [...current.waiting, newTask],
+          waiting: current.waiting.filter((t) => t.guid !== task.guid),
+          started: current.started.filter((t) => t.guid !== task.guid),
+          done: current.done.filter((t) => t.guid !== task.guid),
         },
       }
     })
   }
 
-    // Удалить задачу (из любого списка)
-    function handleDelete(task: Task) {
-      if (!confirm(`Удалить задачу ${task.number}?`)) return
-      setTasksByWorkshop((prev) => {
-        const current = prev[selected]
-        return {
-          ...prev,
-          [selected]: {
-            waiting: current.waiting.filter((t) => t.guid !== task.guid),
-            started: current.started.filter((t) => t.guid !== task.guid),
-            done: current.done.filter((t) => t.guid !== task.guid),
-          },
-        }
-      })
-    }
+  // =====================================
+  // РЕДАКТИРОВАНИЕ ЗАДАЧИ (ПОКА ЛОКАЛЬНО)
+  // =====================================
 
-  // Редактировать задачу
-  // Открыть форму редактирования
   function handleEdit(task: Task) {
     setEditingTask(task)
   }
 
-  // Сохранить изменения из формы редактирования
   function handleSaveEdit(data: EditTaskData) {
     if (!editingTask) return
+
     const guid = editingTask.guid
+
     setTasksByWorkshop((prev) => {
-      const current = prev[selected]
+      const current = prev[selected] ?? EMPTY_TASKS
+
       const update = (list: Task[]) =>
         list.map((t) =>
           t.guid === guid
-            ? { ...t, resultProduct: data.resultProduct, count: data.count }
-            : t
+            ? {
+                ...t,
+                resultProduct: data.resultProduct,
+                count: data.count,
+              }
+            : t,
         )
+
       return {
         ...prev,
         [selected]: {
@@ -122,67 +183,81 @@ export default function App() {
         },
       }
     })
+
     setEditingTask(null)
   }
 
-  // Start: Waiting → Started
-  function handleStart(task: Task) {
-    setTasksByWorkshop((prev) => {
-      const current = prev[selected]
-      return {
-        ...prev,
-        [selected]: {
-          ...current,
-          waiting: current.waiting.filter((t) => t.guid !== task.guid),
-          started: [
-            ...current.started,
-            { ...task, state: 'STARTED', timestampStart: Date.now() },
-          ],
-        },
-      }
-    })
+  // =====================================
+  // ЗАПУСК ЗАДАЧИ ЧЕРЕЗ API
+  // =====================================
+
+  async function handleStart(task: Task) {
+    try {
+      setError('')
+
+      await api.startTask(selected, task.guid)
+
+      await loadTasks(selected)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Ошибка запуска задачи',
+      )
+    }
   }
 
-  // Done: Started → Done
-  function handleDone(task: Task) {
-    setTasksByWorkshop((prev) => {
-      const current = prev[selected]
-      return {
-        ...prev,
-        [selected]: {
-          ...current,
-          started: current.started.filter((t) => t.guid !== task.guid),
-          done: [
-            ...current.done,
-            { ...task, state: 'FINISHED', timestampDone: Date.now() },
-          ],
-        },
-      }
-    })
+  // =====================================
+  // ЗАВЕРШЕНИЕ ЗАДАЧИ ЧЕРЕЗ API
+  // =====================================
+
+  async function handleDone(task: Task) {
+    try {
+      setError('')
+
+      await api.finishTask(selected, task.guid)
+
+      await loadTasks(selected)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Ошибка завершения задачи',
+      )
+    }
   }
 
-  // Очистить весь Done-лист
-  function handleClearDone() {
+  // =====================================
+  // ОЧИСТКА DONE ЧЕРЕЗ API
+  // =====================================
+
+  async function handleClearDone() {
     if (!confirm('Удалить все выполненные задачи?')) return
-    setTasksByWorkshop((prev) => {
-      const current = prev[selected]
-      return {
-        ...prev,
-        [selected]: {
-          ...current,
-          done: [],
-        },
-      }
-    })
+
+    try {
+      setError('')
+
+      await api.clearDoneTasks(selected)
+
+      await loadTasks(selected)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Ошибка очистки выполненных задач',
+      )
+    }
   }
+
+  // =====================================
+  // ОТОБРАЖЕНИЕ ИНТЕРФЕЙСА
+  // =====================================
 
   return (
     <div className="app">
-      {/* Шапка: название приложения, вкладки и список пунктов */}
       <header className="app-header">
         <h1>Учёт производства</h1>
 
-        {/* Вкладки: Пункты / Материалы */}
         <div className="tabs">
           <button
             className={activeTab === 'workshops' ? 'tab active' : 'tab'}
@@ -190,6 +265,7 @@ export default function App() {
           >
             Пункты
           </button>
+
           <button
             className={activeTab === 'materials' ? 'tab active' : 'tab'}
             onClick={() => setActiveTab('materials')}
@@ -198,53 +274,78 @@ export default function App() {
           </button>
         </div>
 
-        {/* Селект пункта — виден на обеих вкладках */}
-        <select value={selected} onChange={(e) => setSelected(e.target.value)}>
-          {WORKSHOPS.map((name) => (
-            <option key={name} value={name}>{name}</option>
+        <select
+          value={selected}
+          onChange={(e) => setSelected(e.target.value)}
+          disabled={workshops.length === 0}
+        >
+          {workshops.map((workshop) => (
+            <option key={workshop.name} value={workshop.name}>
+              {workshop.name}
+            </option>
           ))}
         </select>
       </header>
 
-      {activeTab === 'workshops' ? (
-        <>
-          {/* Три колонки: Waiting, Started, Done */}
-          <div className="columns">
-            <TaskColumn
-              title="Waiting"
-              tasks={tasks.waiting}
-              actionLabel="Start"
-              onAction={handleStart}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-            />
-            <TaskColumn
-              title="Started"
-              tasks={tasks.started}
-              actionLabel="Done"
-              onAction={handleDone}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-            />
-            <TaskColumn
-              title="Done"
-              tasks={tasks.done}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-              footerLabel={tasks.done.length > 0 ? 'Очистить Done' : undefined}
-              onFooterClick={handleClearDone}
-            />
-          </div>
+      {error && (
+        <div className="status error">
+          Ошибка: {error}
+        </div>
+      )}
 
-          {/* Кнопка + форма создания задачи */}
+      {workshops.length === 0 && !error && (
+        <p className="status">
+          Загрузка производственных пунктов...
+        </p>
+      )}
+
+      {selected && activeTab === 'workshops' && (
+        <>
+          {loading ? (
+            <p className="status">Загрузка задач...</p>
+          ) : (
+            <div className="columns">
+              <TaskColumn
+                title="Waiting"
+                tasks={tasks.waiting}
+                actionLabel="Start"
+                onAction={handleStart}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+              />
+
+              <TaskColumn
+                title="Started"
+                tasks={tasks.started}
+                actionLabel="Done"
+                onAction={handleDone}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+              />
+
+              <TaskColumn
+                title="Done"
+                tasks={tasks.done}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+                footerLabel={
+                  tasks.done.length > 0
+                    ? 'Очистить Done'
+                    : undefined
+                }
+                onFooterClick={handleClearDone}
+              />
+            </div>
+          )}
+
           <CreateTaskForm onSubmit={handleCreate} />
         </>
-      ) : (
-        /* Вкладка «Материалы» для выбранного пункта */
+      )}
+
+      {selected && activeTab === 'materials' && (
         <MaterialsView workshopName={selected} />
       )}
 
-      {/* Модальная форма редактирования — открывается поверх всего */}
       {editingTask && (
         <EditTaskForm
           task={editingTask}

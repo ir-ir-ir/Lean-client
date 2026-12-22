@@ -2,6 +2,7 @@
 // По умолчанию скрыта (видна только плавающая кнопка), открывается по клику.
 
 import { useState } from 'react'
+import type { FormEvent } from 'react'
 
 export interface NewTaskData {
   materialType: string
@@ -10,7 +11,7 @@ export interface NewTaskData {
 }
 
 interface Props {
-  onSubmit: (data: NewTaskData) => void
+  onSubmit: (data: NewTaskData) => Promise<void> | void
 }
 
 export default function CreateTaskForm({ onSubmit }: Props) {
@@ -20,7 +21,9 @@ export default function CreateTaskForm({ onSubmit }: Props) {
   const [specificationName, setSpecificationName] = useState('')
   const [count, setCount] = useState('')
 
-  function handleSubmit(e: React.FormEvent) {
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault()
 
     if (!materialType.trim() || !specificationName.trim() || !count.trim()) {
@@ -29,21 +32,34 @@ export default function CreateTaskForm({ onSubmit }: Props) {
     }
 
     const countNum = Number(count)
-    if (Number.isNaN(countNum) || countNum <= 0) {
+
+    if (!Number.isFinite(countNum) || countNum <= 0) {
       alert('Количество должно быть положительным числом')
       return
     }
 
-    onSubmit({
-      materialType: materialType.trim(),
-      specificationName: specificationName.trim(),
-      count: countNum,
-    })
+    try {
+      setIsSubmitting(true)
 
-    setMaterialType('')
-    setSpecificationName('')
-    setCount('')
-    setIsOpen(false)
+      await onSubmit({
+        materialType: materialType.trim(),
+        specificationName: specificationName.trim(),
+        count: countNum,
+      })
+
+      setMaterialType('')
+      setSpecificationName('')
+      setCount('')
+      setIsOpen(false)
+    } catch (err) {
+      alert(
+        err instanceof Error
+          ? err.message
+          : 'Ошибка создания задачи',
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   if (!isOpen) {
@@ -71,6 +87,7 @@ export default function CreateTaskForm({ onSubmit }: Props) {
             value={materialType}
             onChange={(e) => setMaterialType(e.target.value)}
             placeholder="Например, Ванильное мороженое"
+            disabled={isSubmitting}
           />
         </label>
 
@@ -81,6 +98,7 @@ export default function CreateTaskForm({ onSubmit }: Props) {
             value={specificationName}
             onChange={(e) => setSpecificationName(e.target.value)}
             placeholder="Например, ГОСТ-1"
+            disabled={isSubmitting}
           />
         </label>
 
@@ -93,6 +111,7 @@ export default function CreateTaskForm({ onSubmit }: Props) {
             value={count}
             onChange={(e) => setCount(e.target.value)}
             placeholder="10"
+            disabled={isSubmitting}
           />
         </label>
 
@@ -101,10 +120,14 @@ export default function CreateTaskForm({ onSubmit }: Props) {
             type="button"
             className="cancel-btn"
             onClick={() => setIsOpen(false)}
+            disabled={isSubmitting}
           >
             Отмена
           </button>
-          <button type="submit">Создать</button>
+
+          <button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? 'Создание...' : 'Создать'}
+          </button>
         </div>
       </div>
     </form>
